@@ -1,0 +1,82 @@
+# AGENTS.md — ProPilot FPV
+
+Instructions for coding agents working on this repository.
+
+## What this is
+
+ProPilot FPV is a browser FPV drone simulator built with **Three.js + Vite** (plain ES modules, no framework, no TypeScript). The goal is to feel like a real FPV sim: realistic rendering, real-gravity quad physics, gamepad / RC radio (USB joystick) support, and ACRO / HORIZON / ANGLE flight modes.
+
+Maps come in two kinds:
+- **Freestyle & racing**: every map is freestyle. It has 1–3 circuits, and a circuit starts when you fly through its start ring or land on its start pad.
+- **Military training ranges**: kamikaze and strike training missions against decommissioned targets.
+
+The player picks only a map to fly. The drone is swapped during flight, from the pause menu or with the **V** key.
+
+## Commands
+
+```bash
+npm install
+npm run dev      # vite dev server (http://localhost:5173)
+npm run build    # production build into dist/
+npm run preview  # serve dist/
+```
+
+There are no tests and no linter. The check is `npm run build` (it must print `✓ built`) plus running the game.
+
+## Layout
+
+```
+src/
+  main.js            app object, settings/drones/records persistence, main loop, flight start/exit
+  flight.js          one flight session: physics stepping, circuits & laps, cameras, events, live settings (onSetting)
+  garage.js          hangar 3D view and drone thumbnails
+  core/              renderer (post FX, quality), input (gamepad/radio/keyboard, calibration), audio,
+                     collision world, weather (wind, battery), analog video link, textures, noise
+  drone/             catalog.js (parts, presets, stats), physics.js (QuadSim, MODES, rates), model.js (3D drone)
+  world/             maps.js (MAPS array + buildMap), maps/*.js (one file per map), terrain, vegetation,
+                     gates, freestyle structures, traffic cars, environment
+  game/              tricks (freestyle scoring), missions + targets + fx (military ranges),
+                     recorder (instant replay + ghost laps), profile (career stats + achievements)
+  ui/                screens.js (all menus + pause), hud.js, minimap.js, settingsDefs.js
+public/covers/       menu cover image per map (real renders of the map, see below)
+public/tex/          CC0 Poly Haven textures (see public/tex/LICENSE.txt)
+```
+
+## Conventions
+
+- **Keep content data-driven.** Maps are entries in the `MAPS` array in `src/world/maps.js`, with each larger map in its own file under `src/world/maps/`. Drones and parts live in `src/drone/catalog.js`. New content should not need changes to the engine code. A map/track editor and more drones are planned.
+- **Settings have one source of truth: `src/ui/settingsDefs.js`.**
+  - Each entry sets its key, group, type (`slider` / `choice` / `toggle`), default and `live` flag.
+  - Both the Settings screen and the pause menu are built from this list. Defaults come from `DEFAULTS`.
+  - Change a setting with `app.setSetting(k, v)`, which saves it and calls `flight.onSetting(k, v)`.
+  - A `live` setting must take effect immediately while flying, including while paused. Values read every frame need nothing extra. Anything cached at load time must be rebuilt in `Flight.onSetting`.
+- **Persistence is `localStorage` only.** All keys use the `propilot.` prefix and carry a version: `settings.v1`, `drones.v1`, `records.v2`, `input.v1`, `tricks.v1`, `missions.v1`, `profile.v1` and `ghosts.v1`. If you change a stored shape, bump the version or migrate the old data (see `Input.mappingFor`).
+- **Input actions:**
+  - Add new actions to `ACTIONS` in `src/core/input.js`. Give them a default button, using `-1` when there is none, in both `defaultMapping` branches.
+  - Add any keyboard key to `keyEvent`.
+  - Handle the action in `Flight.handleEvent`.
+  - Update the controls list in `Hud` (shown with the **H** key).
+- **UI text is in English.** Menus are template strings in `src/ui/screens.js`. Escape user text with `esc()`.
+- **Visuals must be original.** They can be inspired by commercial FPV sims, but must not copy their art, names or levels. Only use textures and assets with a clear license (CC0 preferred), and credit them in `public/tex/LICENSE.txt`.
+- **Physics runs at a fixed 500 Hz** (`STEP` in `flight.js`). Keep per-step work cheap. Rendering and HUD work happen once per frame.
+- **Performance:** avoid allocating inside per-frame code. Reuse module-level `THREE.Vector3` / `Quaternion` scratch objects, as the existing code does.
+- **Military content:** keep it framed as game training ranges against decommissioned targets. Do not add real-world tactical, weapon or electronic-warfare detail beyond what a game needs.
+
+## Map covers
+
+The menu covers in `public/covers/<id>.jpg` must be real renders of each map. After changing how a map looks, regenerate its cover in the dev server's browser console:
+
+```js
+await __app.captureCovers()        // every map
+await __app.captureCovers([3, 4])  // by MAPS index
+```
+
+These renders are saved through the dev-only `/__cover` endpoint in `vite.config.js`.
+
+## Verifying changes
+
+- `window.__app` exposes the app. `__app.settings.lastMap = i; await __app.startFlight()` loads a map, and `__app.flight` is the running session.
+- `requestAnimationFrame` does not run when the browser tab is hidden. In that case, advance the game manually with `__app.flight.update(1/60)` in a loop.
+- To test circuit or ghost logic without flying, replace `flight.sim.step` with a function that moves `sim.pos` to a target. Gate crossings are checked against the position before and after the physics step, so moving the drone between frames does not count.
+- Test data goes into that origin's `localStorage`. Use a different port, or clear the `propilot.*` keys afterwards.
+- `.claude/launch.json` has two dev server configs: `propilot` on port 5173 and `propilot-alt` on port 5174. Use the second one when another session is already using 5173.

@@ -1,0 +1,4 @@
+Textures from Poly Haven (https://polyhaven.com), CC0 1.0 public domain.
+leafy_grass, forest_ground_04, brown_mud_leaves_01, rocky_terrain_02, pine_bark, wood_planks,
+concrete_floor_worn_001, asphalt_02, corrugated_iron_02, container_side, rusty_metal_02, coast_sand_01
+(resized to 1024px).
