@@ -161,7 +161,7 @@ function loop(now) {
     app.flight.update(dt);
   } else {
     const g = app.garage;
-    const W = innerWidth, H = innerHeight;
+    const W = Math.max(1, innerWidth), H = Math.max(1, innerHeight);
     if (app.ui.screen === 'menu') g.camera.setViewOffset(W, H, -W * 0.18, 0, W, H);
     else g.camera.clearViewOffset();
     g.controls.enabled = app.mode === 'garage';

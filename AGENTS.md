@@ -62,6 +62,12 @@ public/tex/          CC0 Poly Haven textures (see public/tex/LICENSE.txt)
 - **Performance:** avoid allocating inside per-frame code. Reuse module-level `THREE.Vector3` / `Quaternion` scratch objects, as the existing code does.
 - **Military content:** keep it framed as game training ranges against decommissioned targets. Do not add real-world tactical, weapon or electronic-warfare detail beyond what a game needs.
 
+## Deploying (GitHub Pages)
+
+`.github/workflows/deploy.yml` builds and publishes `dist/` to GitHub Pages on every push to `main`. It needs the repository's *Settings → Pages → Source* set to **GitHub Actions**, once.
+
+`vite.config.js` uses `base: './'`, so the build works under `https://<user>.github.io/<repo>/`. Reference files in `public/` through `import.meta.env.BASE_URL`, never with an absolute `/path`.
+
 ## Map covers
 
 The menu covers in `public/covers/<id>.jpg` must be real renders of each map. After changing how a map looks, regenerate its cover in the dev server's browser console:

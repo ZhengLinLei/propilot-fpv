@@ -17,7 +17,7 @@ export class Garage {
     scene.environmentIntensity = 0.35;
     scene.fog = new THREE.Fog(0x07090b, 1.6, 4.5);
 
-    const cam = (this.camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.01, 50));
+    const cam = (this.camera = new THREE.PerspectiveCamera(32, Math.max(1, innerWidth) / Math.max(1, innerHeight), 0.01, 50));
     cam.position.set(0.55, 0.35, 0.62);
     const controls = (this.controls = new OrbitControls(cam, renderer.canvas));
     controls.target.set(0, 0.04, 0);
@@ -108,29 +108,32 @@ export class Garage {
     this.t += dt;
     this.controls.autoRotate = auto;
     this.controls.update(dt);
-    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.aspect = Math.max(1, innerWidth) / Math.max(1, innerHeight);
     this.camera.updateProjectionMatrix();
     if (this.model) this.model.update(spinProps ? 0.06 : 0, dt, spinProps);
   }
 
   render() { this.renderer.render(this.scene, this.camera); }
 
+  // Rendered at a fixed w×h, so it does not depend on the window: in a hidden tab the window
+  // can be 0×0, which used to crash drawImage and leave the game stuck on "Preparing hangar…".
   thumbnail(cfg, w = 480, h = 300) {
     this.setDrone(cfg);
-    const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.01, 20);
+    const r = this.renderer.r;
+    const cam = new THREE.PerspectiveCamera(30, w / h, 0.01, 20);
     const s = Math.max(this.model.size.x, this.model.size.z);
+    // same framing as before on a 16:10 thumbnail
     cam.position.set(s * 1.35, s * 0.85, s * 1.55);
     cam.lookAt(0, 0.02, 0);
-    this.renderer.r.setRenderTarget(null);
-    this.renderer.r.render(this.scene, cam);
-    const src = this.renderer.canvas;
+    const pr = r.getPixelRatio(), size = r.getSize(new THREE.Vector2());
+    r.setPixelRatio(1);
+    r.setSize(w, h, false);
+    r.setRenderTarget(null);
+    r.render(this.scene, cam);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d');
-    const sw = src.width, sh = src.height;
-    const ar = w / h;
-    let cw = sh * ar, ch = sh;
-    if (cw > sw) { cw = sw; ch = sw / ar; }
-    g.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, w, h);
+    c.getContext('2d').drawImage(this.renderer.canvas, 0, 0, w, h, 0, 0, w, h);
+    r.setPixelRatio(pr);
+    r.setSize(size.x, size.y, false);
     return c.toDataURL('image/jpeg', 0.85);
   }
 }

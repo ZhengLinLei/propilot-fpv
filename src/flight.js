@@ -368,12 +368,12 @@ export class Flight {
     this.acc += Math.min(dt, 0.05);
     const rates = this.droneCfg.rates;
     if (this.frozen) this.acc = 0;
-    while (this.acc >= STEP) { this.sim.step(STEP, inp, this.mode, rates); this.acc -= STEP; }
+    while (this.acc >= STEP) { this.sim.step(STEP, inp, this.mode, rates); this.acc -= STEP; this.simT = (this.simT || 0) + STEP; }
     if (this.sim.agl > 1) this.airborne = true;
     if (this.circuit) this.updateRace(); else if (!this.missions) this.checkTriggers(dt);
     this.tricks.update(dt, this.prevPos);
     this.missions?.update(dt);
-    if (!this.frozen) this.recorder.update(dt);
+    this.recorder.update(dt);
     app.profile.tick(dt, s, this.airborne);
     if (s.turtle && s.armed && 1 - 2 * (s.q.x * s.q.x + s.q.z * s.q.z) > 0.85) { if (this.turtleFlip) app.profile.unlock('turtle'); }
     else this.turtleFlip = s.turtle && s.armed;

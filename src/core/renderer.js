@@ -204,7 +204,9 @@ export class Renderer {
   get height() { return this.canvas.clientHeight; }
 
   resize() {
-    const w = innerWidth, h = innerHeight;
+    // a hidden tab or a collapsed pane can report a 0×0 window: keep at least 1 px (a 0-sized
+    // canvas or render target breaks WebGL and drawImage); the real size comes with the next resize
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
     const pr = Math.min(devicePixelRatio || 1, 2) * this.q.pr;
     this.r.setPixelRatio(pr);
     this.r.setSize(w, h, false);

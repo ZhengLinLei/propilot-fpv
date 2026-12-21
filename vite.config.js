@@ -22,4 +22,6 @@ const coverSaver = {
   },
 };
 
-export default defineConfig({ plugins: [coverSaver] });
+// base './' makes every asset URL relative, so the build works at any path:
+// https://<user>.github.io/<repo>/ (GitHub Pages), a sub-folder, or a domain root.
+export default defineConfig({ base: './', plugins: [coverSaver] });

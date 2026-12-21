@@ -35,23 +35,32 @@ export class Recorder {
   setGhostOpacity(o) { this.ghostMat.opacity = o; }
 
   // ---------- continuous recording ----------
+  // Samples are taken on an exact 1/30 s grid of *physics* time (flight.simT). Frames and physics
+  // steps rarely land on that grid, so each sample is interpolated between the state at the start of
+  // this frame and the state now. Taking whatever state the next frame had instead puts the drone up
+  // to a frame off in time — tens of centimetres at speed — which made replays and ghosts shake.
   update(dt) {
-    const f = this.f, s = f.sim;
-    this.acc += dt;
-    while (this.acc >= DT) {
-      this.acc -= DT;
+    const f = this.f, s = f.sim, T = f.simT || 0;
+    const pp = this.pp ??= s.pos.clone(), pq = this.pq ??= s.q.clone();
+    if (this.pT == null) { this.pT = T; this.nextT = T; }
+    if (pp.distanceToSquared(s.pos) > 400) { pp.copy(s.pos); pq.copy(s.q); } // teleport (reset): don't smear
+    while (this.nextT <= T) {
+      const a = T > this.pT ? Math.min(1, Math.max(0, (this.nextT - this.pT) / (T - this.pT))) : 1;
+      this.nextT += DT;
+      const P = _p.lerpVectors(pp, s.pos, a), Q = _qs.slerpQuaternions(pq, s.q, a);
       const o = this.head * F, b = this.buf;
-      b[o] = s.pos.x; b[o + 1] = s.pos.y; b[o + 2] = s.pos.z;
-      b[o + 3] = s.q.x; b[o + 4] = s.q.y; b[o + 5] = s.q.z; b[o + 6] = s.q.w;
+      b[o] = P.x; b[o + 1] = P.y; b[o + 2] = P.z;
+      b[o + 3] = Q.x; b[o + 4] = Q.y; b[o + 5] = Q.z; b[o + 6] = Q.w;
       b[o + 7] = s.motor; b[o + 8] = s.armed ? 1 : 0;
       this.head = (this.head + 1) % this.cap;
       this.n = Math.min(this.cap, this.n + 1);
       if (this.lap) {
         const fr = this.lap.frames;
-        fr.push(+s.pos.x.toFixed(2), +s.pos.y.toFixed(2), +s.pos.z.toFixed(2), +s.q.x.toFixed(3), +s.q.y.toFixed(3), +s.q.z.toFixed(3), +s.q.w.toFixed(3), +s.motor.toFixed(2));
+        fr.push(+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), +Q.x.toFixed(3), +Q.y.toFixed(3), +Q.z.toFixed(3), +Q.w.toFixed(3), +s.motor.toFixed(2));
         if (fr.length > 8 * HZ * 300) this.lap = null; // > 5 minutes: not worth keeping
       }
     }
+    pp.copy(s.pos); pq.copy(s.q); this.pT = T;
     this.updateGhost(dt);
     if (this.deltaT > 0) { this.deltaT -= dt; if (this.deltaT <= 0) this.deltaEl.classList.remove('show'); }
   }
@@ -147,6 +156,7 @@ export class Recorder {
   dispose() { this.hideGhost(); this.ghostMat.dispose(); this.deltaEl.remove(); }
 }
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+const _p = new THREE.Vector3(), _qs = new THREE.Quaternion();
 
 export function ghostInfo(mapId, circuitId) {
   const g = loadGhosts()[`${mapId}/${circuitId}`];
@@ -245,10 +255,13 @@ export class Replay {
         const a = this.t * 0.35;
         target = _w.set(Math.cos(a) * 4.5, 1.4 + Math.sin(this.t * 0.5) * 0.6, Math.sin(a) * 4.5).add(this.pos);
       } else {
+        // follow a smoothed heading so the drone's own attitude wobble doesn't swing the camera
         const fwd = _w.set(0, 0, -1).applyQuaternion(this.q).setY(0);
-        if (fwd.lengthSq() < 0.01) fwd.set(0, 0, -1);
+        if (fwd.lengthSq() < 0.01) fwd.copy(this.camFwd || _v.set(0, 0, -1));
         fwd.normalize();
-        target = fwd.multiplyScalar(-1.8).add(this.pos).add(_v.set(0, 0.5, 0));
+        this.camFwd ??= fwd.clone();
+        this.camFwd.lerp(fwd, 1 - Math.exp(-dt * 4 * this.speed)).normalize();
+        target = _w.copy(this.camFwd).multiplyScalar(-1.8).add(this.pos).add(_v.set(0, 0.5, 0));
       }
       const g = f.map.heightAt(target.x, target.z) + 0.3;
       if (target.y < g) target.y = g;

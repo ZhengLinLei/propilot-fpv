@@ -13,6 +13,9 @@ import { ghostInfo, clearGhosts } from '../game/recorder.js';
 import { SETTINGS, GROUPS, choiceList } from './settingsDefs.js';
 
 const $ = (root, sel) => root.querySelector(sel);
+// Safari (WebKit) on macOS ignores generic USB joysticks such as RC radios in joystick mode, and has no WebHID
+const IS_SAFARI = /^((?!chrome|chromium|crios|fxios|edg|opr|android).)*safari/i.test(navigator.userAgent);
+const SAFARI_NOTE = 'Safari does not detect RC radios or other generic USB joysticks — open the game in Chrome, Edge or Firefox to fly with one. Xbox and PlayStation gamepads work in Safari.';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export class UI {
@@ -47,14 +50,25 @@ export class UI {
         <button data-go="settings">Settings</button>
       </nav>
       <div class="padstatus" data-k="pad"></div>
+      <div class="padhelp" data-k="padhelp" hidden>${padHelp()}</div>
       <div class="version">v0.2 · ${MAPS.length} maps · ${this.app.drones.length} drones</div>
     `, 'menu');
     el.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { app.audio.ensure(); this[b.dataset.go](); }));
     app.garage.setDrone(app.drones[app.settings.lastDrone] || app.drones[0]);
-    const pad = $(el, '[data-k=pad]');
+    const pad = $(el, '[data-k=pad]'), help = $(el, '[data-k=padhelp]');
+    let last = null;
+    pad.addEventListener('click', (e) => { if (e.target.closest('[data-k=why]')) help.hidden = !help.hidden; });
+    help.addEventListener('click', (e) => { if (e.target.closest('[data-k=close]')) help.hidden = true; });
     this.tickFn = () => {
       const p = app.input.activePad();
-      pad.innerHTML = p ? `<b class="ok">●</b> Controller detected: ${esc(p.id.slice(0, 60))}` : '<b class="no">●</b> No controller — connect one and press a button (or use the keyboard)';
+      const focus = document.hasFocus();
+      const state = p ? 'ok:' + p.id : focus ? 'none' : 'blur';
+      if (state === last) return;
+      last = state;
+      if (p) { help.hidden = true; pad.innerHTML = `<b class="ok">●</b> Controller detected: ${esc(p.id.slice(0, 60))}`; }
+      else if (!focus) pad.innerHTML = '<b class="no">●</b> Click this window first — browsers only send controller input to the window in front. <button class="linkbtn" data-k="why">Help</button>';
+      else if (IS_SAFARI) pad.innerHTML = '<b class="no">●</b> No controller — <b>radios don\'t work in Safari</b>: use Chrome, Edge or Firefox. <button class="linkbtn" data-k="why">Why?</button>';
+      else pad.innerHTML = '<b class="no">●</b> No controller — move a stick or press a button on it (or use the keyboard). <button class="linkbtn" data-k="why">Not detected?</button>';
     };
   }
 
@@ -339,7 +353,7 @@ export class UI {
       if (!pad) {
         if (lastId !== 'none') {
           lastId = 'none';
-          k('dev').innerHTML = '<div class="muted">No controller detected. Connect it and press a button (browsers only expose it after a press).</div>';
+          k('dev').innerHTML = `${IS_SAFARI ? `<div class="safari-note">${SAFARI_NOTE}</div>` : ''}<div class="muted">No controller detected yet — move a stick or press a button with this window in front.</div><div class="padhelp inline">${padHelp(false)}</div>`;
           ['map', 'btns', 'modeax', 'sws', 'raw'].forEach((n) => (k(n).innerHTML = ''));
           k('chans').innerHTML = CHANNELS.map((c) => `<div class="bar ch"><span>${chName(c)}</span><i><b data-cv="${c}"></b></i><em data-cn="${c}"></em></div>`).join('');
         }
@@ -608,6 +622,22 @@ export class UI {
     ov.querySelector('[data-a=free]').onclick = () => { close(); f.leaveCircuit(); };
     ov.querySelector('[data-a=exit]').onclick = () => { ov.remove(); this.overlay = null; app.exitFlight(); };
   }
+}
+
+// ---------- controller troubleshooting ----------
+function padHelp(closable = true) {
+  return `${closable ? '<button class="ghost sm close" data-k="close">✕</button>' : ''}
+    <h3>Controller not detected?</h3>
+    ${IS_SAFARI ? `<div class="safari-note">${SAFARI_NOTE}</div>` : ''}
+    <ol>
+      <li><b>Wake it up:</b> with this window in front, move a stick or press a button. Browsers hide controllers from a page until it receives input from one.</li>
+      <li><b>Keep the window in front:</b> controller input only goes to the focused window. Click on the page if you switched apps.</li>
+      <li><b>Radio in joystick mode</b> (RadioMaster, TBS, Jumper… on EdgeTX/OpenTX): unplug and plug the USB cable again and choose <i>USB Joystick (HID)</i>, not <i>USB Storage</i> or <i>Serial</i>. To skip the question, set <i>Radio setup → USB mode</i> to <i>Joystick</i>.</li>
+      <li><b>Use a data cable</b> plugged straight into the computer; some cables only charge. A radio in joystick mode appears in the system as <i>… Joystick</i>.</li>
+      <li><b>Browser:</b> Chrome, Edge and Firefox work with radios. Safari only sees console gamepads (Xbox, PlayStation), not radios.</li>
+      <li><b>Bluetooth gamepads:</b> pair them in the system settings first, then press a button.</li>
+    </ol>
+    <p class="muted">When it shows up, open <b>Controller</b> and run <b>Calibrate</b> to set axes and the ARM switch.</p>`;
 }
 
 // ---------- small widgets ----------
