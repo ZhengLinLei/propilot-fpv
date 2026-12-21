@@ -48,7 +48,7 @@ h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: .02em; }
 .version { position: absolute; right: 24px; bottom: 18px; font-size: 12px; color: var(--mut); }
 
 /* ---------- generic header screens ---------- */
-.screen > header { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 18px; padding: 22px 36px; }
+.screen > header { position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 18px; padding: 22px 36px; }
 .screen > header h1 { font-size: 28px; font-style: italic; font-weight: 900; }
 .select, .controller, .settings { background: linear-gradient(90deg, rgba(5,7,9,.92), rgba(5,7,9,.7)); overflow: auto; pointer-events: auto; }
 .select section { margin: 0 36px 22px; }
@@ -365,7 +365,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .fps { position: fixed; left: 8px; top: 8px; z-index: 60; font: 700 11px ui-monospace, Menlo, monospace; padding: 3px 7px; border-radius: 6px; background: rgba(0,0,0,.55); color: #3dff6e; pointer-events: none; }
 
 /* ---------- pilot profile ---------- */
-.pilot { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(360px, 1.4fr); gap: 14px; padding: 0 24px 24px; max-height: calc(100vh - 110px); overflow: auto; }
+.pilot { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(360px, 1.4fr); gap: 14px; padding: 90px 36px 36px; }
 .pilot .panel:last-child { grid-column: 1 / -1; }
 .pstats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pstats div { padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.05); }

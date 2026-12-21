@@ -79,6 +79,17 @@ await __app.captureCovers([3, 4])  // by MAPS index
 
 These renders are saved through the dev-only `/__cover` endpoint in `vite.config.js`.
 
+## Trailer
+
+`src/dev/trailer.js` renders the gameplay trailer with the game's own renderer. It is a dev-only module and is never bundled.
+- The shot list is `SHOTS`. The drone's attitude in each shot comes from the forces needed to follow the racing line.
+- Shots with `gp` are gameplay: the game runs with its real HUD, and only the physics step is replaced by the shot's path. The HUD is HTML, so those frames are page screenshots.
+- Render every frame with the dev server running: `node trailer/capture.mjs [http://localhost:5174]`. It drives headless Chrome over the DevTools protocol (Node 22, no dependencies). It draws the cinematic shots through `/__frame` into `trailer/frames/` and screenshots the gameplay shots. `--only-gameplay` redoes just those.
+- For a quick look from the dev server console: `const t = await import('/src/dev/trailer.js'); await t.sheet(__app, from, to)` saves a contact sheet of the cinematic shots as `trailer/frames/99999.jpg` (delete it before encoding).
+- The soundtrack is `trailer/music.m4a`, an excerpt of a third-party track that starts on a downbeat. Shot lengths in `SHOTS` are written in its beats (`b(n)` = n × `BEAT`), so keep cuts on whole beats.
+- `bash trailer/build.sh` encodes `trailer/propilot-trailer.mp4` from the frames and `music.m4a` at high quality.
+- The music is committed so the trailer can be rebuilt; the frames and the MP4 are git-ignored. The music is a third-party track, not covered by the MIT license (credited in the README).
+
 ## Verifying changes
 
 - `window.__app` exposes the app. `__app.settings.lastMap = i; await __app.startFlight()` loads a map, and `__app.flight` is the running session.

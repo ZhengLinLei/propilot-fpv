@@ -33,3 +33,8 @@ node_modules/.vite/
 
 # Claude Code: keep shared config (launch.json), ignore personal settings
 .claude/settings.local.json
+
+# trailer render frames (regenerate with src/dev/trailer.js)
+trailer/frames/
+trailer/*.wav
+trailer/*.mp4

@@ -216,7 +216,8 @@ export class FX {
 
   update(dt, cam, wind) {
     if (wind) this.wind.set(wind.x, 0, wind.z);
-    const scale = cam ? (innerHeight * 0.5) / Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * Math.min(2, devicePixelRatio || 1) : 600;
+    // viewH: drawing-buffer height override (the trailer renders at a fixed 1080p)
+    const scale = cam ? ((this.viewH ?? innerHeight * Math.min(2, devicePixelRatio || 1)) * 0.5) / Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) : 600;
     // emitters
     for (let i = this.emitters.length - 1; i >= 0; i--) {
       const e = this.emitters[i]; e.t += dt; e.acc += dt;

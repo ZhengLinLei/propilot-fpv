@@ -157,6 +157,7 @@ function loop(now) {
   fpsN++; fpsT += rawDt;
   if (fpsT >= 0.5) { fpsEl.textContent = `${Math.round(fpsN / fpsT)} FPS`; fpsN = 0; fpsT = 0; }
   fpsEl.style.display = app.settings.fps ? '' : 'none';
+  if (app.mode === 'trailer') { requestAnimationFrame(loop); return; } // src/dev/trailer.js draws every frame itself
   if (app.mode === 'flight' && app.flight) {
     app.flight.update(dt);
   } else {

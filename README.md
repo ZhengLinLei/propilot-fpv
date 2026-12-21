@@ -120,6 +120,7 @@ For contribution conventions (adding maps, settings, input actions and covers), 
 
 - Ground and material textures: [Poly Haven](https://polyhaven.com), CC0. See `public/tex/LICENSE.txt`.
 - Everything else (3D models, maps, sounds, UI) is generated in code.
+- Trailer music: "53" by Kevin Graham (`trailer/music.m4a`, used to build the trailer). It is a third-party track and is not covered by this project's MIT license.
 
 All progress (settings, records, ghosts, achievements) is saved only in your browser's local storage.
 
