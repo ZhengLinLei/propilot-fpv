@@ -357,7 +357,7 @@ function renderShot(app, f, ctx, t, dt) {
       const hf = THREE.MathUtils.degToRad(120);
       cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hf / 2) / aspect));
       cam.near = 0.02;
-      cam.position.copy(p.pos).add(new THREE.Vector3(0, 0.03, m.frontZ - 0.01).applyQuaternion(q));
+      cam.position.copy(p.pos).add(new THREE.Vector3(0, m.camY, m.frontZ - 0.01).applyQuaternion(q));
       cam.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), f.ph.camAngle));
     } else if (shot.cam === 'chase') {
       cam.fov = 48; cam.near = 0.05;

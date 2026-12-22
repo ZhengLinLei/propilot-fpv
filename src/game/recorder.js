@@ -242,7 +242,7 @@ export class Replay {
       const hf = THREE.MathUtils.degToRad(f.app.settings.fov);
       cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hf / 2) / cam.aspect));
       cam.near = 0.02;
-      cam.position.copy(this.pos).add(_v.set(0, 0.03, m.frontZ - 0.01).applyQuaternion(this.q));
+      cam.position.copy(this.pos).add(_v.set(0, m.camY, m.frontZ - 0.01).applyQuaternion(this.q));
       cam.quaternion.copy(this.q).multiply(_qa.setFromAxisAngle(_v.set(1, 0, 0), f.ph.camAngle));
     } else if (this.cam === 'tripod') {
       cam.near = 0.1; cam.position.copy(this.tripod);

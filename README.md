@@ -24,7 +24,11 @@ Built with [Three.js](https://threejs.org) and [Vite](https://vitejs.dev).
 - **Military training ranges (6):** mission-based target practice against decommissioned vehicles.
 
 **Drones**
-- Three presets (Racer 5", Freestyle 5", Cinewhoop 3.5"), each customizable in the hangar:
+- Eleven presets in many styles, each customizable in the hangar:
+  - racing: Racer 5", Spec Racer 4S;
+  - freestyle: Freestyle 5", Deadcat 5", Bando Basher 5", Toothpick 3";
+  - indoor and cinematic: Tiny Whoop 65, Cinewhoop 3.5", X8 Cinelifter (coaxial, 8 motors);
+  - long range: Long Range 7", Heavy Lifter 10".
   - **Simplified:** pick frame, motors, props, battery and camera.
   - **Advanced:** physics sliders.
   - **Rates:** stick response.

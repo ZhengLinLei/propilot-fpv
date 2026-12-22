@@ -412,7 +412,7 @@ export class Flight {
     if (this.view === 'fpv') {
       const hf = THREE.MathUtils.degToRad(set.fov);
       cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hf / 2) / aspect));
-      const off = new THREE.Vector3(0, 0.03, this.model.frontZ - 0.01).applyQuaternion(s.q);
+      const off = new THREE.Vector3(0, this.model.camY, this.model.frontZ - 0.01).applyQuaternion(s.q);
       cam.position.copy(s.pos).add(off);
       cam.quaternion.copy(s.q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), this.ph.camAngle + THREE.MathUtils.degToRad(set.camTilt || 0)));
       cam.near = 0.02;

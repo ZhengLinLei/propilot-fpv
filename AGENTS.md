@@ -44,7 +44,8 @@ public/tex/          CC0 Poly Haven textures (see public/tex/LICENSE.txt)
 
 ## Conventions
 
-- **Keep content data-driven.** Maps are entries in the `MAPS` array in `src/world/maps.js`, with each larger map in its own file under `src/world/maps/`. Drones and parts live in `src/drone/catalog.js`. New content should not need changes to the engine code. A map/track editor and more drones are planned.
+- **Keep content data-driven.** Maps are entries in the `MAPS` array in `src/world/maps.js`, with each larger map in its own file under `src/world/maps/`. Drones and parts live in `src/drone/catalog.js`. New content should not need changes to the engine code. A map/track editor is planned.
+- **Drone presets:** add new ones at the end of `PRESETS`. Saved drone slots match presets by index, and players who already have saved drones get the new presets appended. A frame's `style`, `coax`, `k` and `plastic` fields choose its 3D shape in `src/drone/model.js`.
 - **Settings have one source of truth: `src/ui/settingsDefs.js`.**
   - Each entry sets its key, group, type (`slider` / `choice` / `toggle`), default and `live` flag.
   - Both the Settings screen and the pause menu are built from this list. Defaults come from `DEFAULTS`.

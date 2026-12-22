@@ -1,7 +1,7 @@
 // Menus: main, flight setup, hangar (simplified / advanced / rates), controller, settings, pause, results.
 import {
   FRAMES, MOTORS, BATTERIES, HDCAMS, PID_BEHAVIORS, PROPWASH, COLOR_SWATCHES, ADV_LIMITS,
-  compatibleProps, getFrame, getMotor, getProp, getBattery, getHdcam, getAdv, advFromSimple, stats, clonePreset, PRESETS,
+  compatibleProps, fitsFrame, getFrame, getMotor, getProp, getBattery, getHdcam, getAdv, advFromSimple, stats, clonePreset, PRESETS,
 } from '../drone/catalog.js';
 import { MAPS } from '../world/maps.js';
 import { MODES, actualRate } from '../drone/physics.js';
@@ -132,6 +132,7 @@ export class UI {
       <div class="ghint">Drag to orbit · scroll to zoom</div>
     `, 'garage');
     $(el, '.back').onclick = () => { app.refreshThumb(idx); this.menu(); };
+    el.querySelector('.dtab.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     el.querySelectorAll('.dtab').forEach((b) => (b.onclick = () => { app.refreshThumb(idx); app.settings.lastDrone = +b.dataset.i; app.saveSettings(); this.garage(); }));
     $(el, '[data-k=name]').oninput = (e) => { cfg.name = e.target.value || 'Drone'; app.saveDrones(); };
     el.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => {
@@ -194,10 +195,11 @@ export class UI {
       if (key === 'frame') {
         const cp = compatibleProps(p.frame);
         if (!cp.find((x) => x.id === p.prop)) p.prop = cp[cp.length - 1].id;
-        const f = getFrame(p.frame);
-        if (f.size <= 3.5 && getMotor(p.motor).stator > 15) p.motor = '1404-4600';
-        if (f.size >= 5 && getMotor(p.motor).stator < 15) p.motor = f.size >= 7 ? '2806-1300' : '2207-1900';
-        if (f.size >= 5 && getBattery(p.battery).cells < 6 && getMotor(p.motor).kv < 2200) p.battery = '6s1100';
+        // swap in the frame's recommended parts where the current ones no longer fit it
+        const f = getFrame(p.frame), fit = fitsFrame(p.frame, p.motor, p.battery);
+        const rec = f.rec || { motor: f.size >= 7 ? '2806-1300' : f.size >= 4 ? '2207-1900' : '1404-4600', battery: f.size >= 4 ? '6s1100' : '4s650' };
+        if (!fit.motor) p.motor = rec.motor;
+        if (!fit.battery) p.battery = rec.battery;
       }
       refresh();
       this.simplePanel(body, cfg, refresh);
