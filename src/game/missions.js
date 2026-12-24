@@ -2,10 +2,12 @@
 //  kamikaze: one-way drones with a warhead that arms 25 m from the launch pad and detonates on impact.
 //  strike:   the drone carries bombs (dropped, ballistic) and/or missiles (fired along the camera axis);
 //            land on the launch pad to reload from the reserve and swap the battery.
-// Targets are decommissioned vehicles and equipment. Optional EW jammers degrade the video link.
+// Targets are decommissioned vehicles and equipment, or soldiers of a fictional enemy force.
+// markers: true = always, 'near' = within 70 m, 'spot' = once seen by the camera, false = never. Optional EW jammers degrade the video link.
 import * as THREE from 'three';
 import { FX } from './fx.js';
 import { Target } from './targets.js';
+import { Soldier } from './soldiers.js';
 
 const STORE = 'propilot.missions.v1';
 const WARHEADS = {
@@ -18,6 +20,8 @@ const WARHEADS = {
 const MASS = { bomb: 0.16, missile: 0.2, warhead: 0.25 };
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Vector3(), _f = new THREE.Vector3();
 const _tmp = [];
+// how far away the camera can pick out a hidden soldier
+const SPOT = { off: 45, night: 70, thermal: 130 };
 
 export function missionRecords() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } }
 
@@ -48,7 +52,8 @@ export class Missions {
     const d = this.defs[i];
     const f = this.f;
     const ctx = { scene: f.map.scene, cw: f.map.cw, heightAt: f.map.heightAt, water: f.map.cw.water, palette: this.palette };
-    this.targets = d.targets.map((s) => new Target(s, ctx));
+    this.targets = d.targets.map((s) => (s.type === 'soldier' ? new Soldier(s, ctx) : new Target(s, ctx)));
+    this.setThermal(f.heat);
     const p = d.payload || {};
     this.active = {
       i, d, t: 0, state: 'run', score: 0, kills: 0, used: 0, shots: 0, hits: 0,
@@ -69,6 +74,31 @@ export class Missions {
     this.k.panel.style.display = '';
     this.brief(d);
     f.app.audio.beep(660, 0.12, 'square', 0.1); setTimeout(() => f.app.audio.beep(990, 0.18, 'square', 0.1), 140);
+  }
+
+  // the camera switched to or from thermal: k = emission at full heat, 0 when off
+  setThermal(k) {
+    for (const t of this.targets) t.setThermal(k);
+    this.fx.fire.mat.uniforms.uHot.value = k ? k * 0.4 : 1;
+  }
+
+  // 'spot' markers: a target is revealed while it is in the picture, in range and not behind something
+  spot(dt) {
+    this.spotT = (this.spotT || 0) - dt;
+    if (this.spotT > 0) return;
+    this.spotT = 0.2;
+    const f = this.f, cam = f.camera, now = f.t;
+    const R = SPOT[f.vision] * (f.vision === 'off' && f.map.def.env.night ? 0.4 : 1);
+    for (const t of this.targets) {
+      if (!t.alive) continue;
+      t.center(_c);
+      if (_c.distanceTo(cam.position) > R) continue;
+      _w.copy(_c).project(cam);
+      if (_w.z > 1 || Math.abs(_w.x) > 0.85 || Math.abs(_w.y) > 0.85) continue;
+      if (f.map.cw.segmentClear(cam.position, _c, 0.05, 30) < 0.95) continue;
+      if (!t.seenT) { this.pop(`${t.name.toUpperCase()} SPOTTED`, ''); f.app.audio.beep(1800, 0.04, 'square', 0.05); }
+      t.seenT = now;
+    }
   }
 
   freeFlight() {
@@ -233,13 +263,19 @@ export class Missions {
         continue;
       }
       const d = t === direct ? 0 : t.dist(p);
-      if (t.protected && d > 1.3) continue;
+      if (t.type === 'soldier' && kind !== 'cookoff' && t.pos.distanceTo(p) < 40) t.scare(p);
+      if (t.protected && d > 1.3) {
+        if (t.type !== 'soldier') continue;
+        // a soldier indoors: only the walls between them and the blast protect them
+        t.center(_c); _w.copy(_c).sub(p).setLength(0.35).add(p); _w.y += 0.3;
+        if (this.f.map.cw.segmentClear(_w, _c, 0.05, 24) < 0.99) continue;
+      }
       if (d < W.direct) dmg = W.dmg;
       else if (d < W.R) dmg = W.dmg * 0.8 * (1 - (d - W.direct) / (W.R - W.direct));
       if (dmg <= 0) continue;
       hitAny = true;
-      const killed = t.damage(dmg);
-      if (killed) this.kill(t, 1000 + (d < W.direct && kind !== 'cookoff' && kind !== 'fuel' ? 250 : 0), d < W.direct ? 'DIRECT HIT' : 'DESTROYED');
+      const killed = t.damage(dmg, p);
+      if (killed) this.kill(t, 1000 + (d < W.direct && kind !== 'cookoff' && kind !== 'fuel' ? 250 : 0), d < W.direct ? 'DIRECT HIT' : t.type === 'soldier' ? 'DOWN' : 'DESTROYED');
       else if (kind !== 'cookoff') { this.pop(`${t.name.toUpperCase()} DAMAGED`, '+100', 'dmg'); if (a) a.score += 100; t.smoke ??= this.fx.burn(t.center(_c), { fire: 0, smoke: 0.5, life: 60 }); }
     }
     if (a && (kind === 'bomb' || kind === 'missile' || kind === 'kamikaze') && hitAny) a.hits++;
@@ -249,7 +285,7 @@ export class Missions {
     const a = this.active;
     if (a) { a.score += pts; a.kills++; }
     this.pop(`${t.name.toUpperCase()} ${label}`, `+${pts}`, 'kill');
-    if (t.type === 'board') return;
+    if (t.type === 'board' || t.type === 'soldier') return;
     const c = t.center(new THREE.Vector3());
     if (t.type === 'fuel') this.pending.push({ t: 0.05, fn: () => this.explode(c, 'fuel') });
     else this.pending.push({ t: 0.3 + Math.random() * 0.8, fn: () => this.explode(c.clone().add(new THREE.Vector3(0, 0.6, 0)), 'cookoff') });
@@ -261,8 +297,11 @@ export class Missions {
   update(dt) {
     const f = this.f, s = f.sim, a = this.active;
     this.fx.update(dt, f.camera, f.wind ? { x: f.wind.dir.x * f.wind.global, z: f.wind.dir.y * f.wind.global } : null);
+    // a drone in the air can be heard; one sitting on the pad cannot
+    const threat = s.armed && !this.lost && s.agl > 0.3 ? s.pos : null;
+    if (a && a.d.markers === 'spot' && !this.lost && !f.camOverride) this.spot(dt);
     for (const t of this.targets) {
-      t.update(dt);
+      t.update(dt, threat);
       if (t.sinking) { t.sinkY = Math.min(5, (t.sinkY || 0) + dt * 0.35); t.group.position.y = t.pos.y - t.sinkY; t.group.rotation.z = t.sinkY * 0.08; }
     }
     for (let i = this.pending.length - 1; i >= 0; i--) { const p = this.pending[i]; p.t -= dt; if (p.t <= 0) { this.pending.splice(i, 1); p.fn(); } }
@@ -401,6 +440,10 @@ export class Missions {
       <div class="mis-brief" data-k="brief"></div>`;
     this.k = {}; el.querySelectorAll('[data-k]').forEach((n) => (this.k[n.dataset.k] = n));
     this.f.hud.el.appendChild(el);
+    // the panel and the alerts live in the HUD's top column, so they never overlap other messages
+    const hud = this.f.hud;
+    hud.k.top.insertBefore(this.k.panel, hud.k.slot);
+    hud.k.slot.appendChild(this.k.alert); hud.alertEl = this.k.alert;
     this.markerEls = [];
   }
 
@@ -460,6 +503,7 @@ export class Missions {
       if (t.type === 'board' && !t.alive) continue;
       const dist = t.pos.distanceTo(cam.position);
       if (show === 'near' && dist > 70) continue;
+      if (show === 'spot' && !(t.seenT && f.t - t.seenT < 5)) continue;
       t.center(_c); _c.y += t.hy + 0.6;
       _w.copy(_c).project(cam);
       if (_w.z > 1 || Math.abs(_w.x) > 1.2 || Math.abs(_w.y) > 1.2) continue;

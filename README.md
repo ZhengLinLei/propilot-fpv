@@ -17,11 +17,13 @@ Built with [Three.js](https://threejs.org) and [Vite](https://vitejs.dev).
 - Analog video breakup with distance and obstacles.
 - FPV, third-person and pilot (line-of-sight) cameras.
 
-**Maps (15)**
+**Maps (20)**
 - **Freestyle & racing (9):** Sawmill Valley, Green Lake Park, Industrial Harbor, Frostpeak Resort, Coral Bay, Red Rock Canyon, Metro Heights, Ashfield Ruins and Redline Raceway.
 - Every map is free flight. Each has 1–3 timed circuits that start when you fly through the start ring or land on the start pad.
 - Freestyle trick scoring with combos: flips, rolls, power loops, dives, proximity and stunt gaps.
 - **Military training ranges (6):** mission-based target practice against decommissioned vehicles.
+- **Hunt maps (5):** Night Pines, Mistwood, Dune Sea, Scorpion Gorge and Oasis Outpost. Forests and deserts where soldiers of a fictional enemy force patrol, crawl, climb and hide. Find them and dive your one-way drone into them. They hear you coming and run for cover.
+- **Night vision and thermal camera** on every map: switch with **I**. The thermal palette (white hot, black hot or iron) is in the settings.
 
 **Drones**
 - Eleven presets in many styles, each customizable in the hangar:
@@ -61,9 +63,11 @@ Built with [Three.js](https://threejs.org) and [Vite](https://vitejs.dev).
 | **M** | Cycle flight mode |
 | **C** | Cycle camera |
 | **V** | Next drone |
+| **I** | Day / night vision / thermal camera |
 | **R** | Reset / restart circuit |
 | **F** | Turtle mode |
 | **B** | Beeper (hold) |
+| **J** | Return to home: climbs, flies back, lands and disarms (roll or pitch takes over) |
 | **Y** | Instant replay |
 | **K** | Screenshot |
 | **N** | Map (radar) on / off |
@@ -78,7 +82,9 @@ Any radio that works as a USB joystick works here, including RadioMaster, TBS, J
 
 1. Connect the radio over USB and choose **USB Joystick (HID)**. You can also set *Radio setup → USB mode → Joystick* so it doesn't ask.
 2. Open the game in **Chrome, Edge or Firefox**, click the page, and move a stick. Browsers only show a controller to a page once it has sent some input.
-3. Go to **Controller → Calibrate** to map the sticks and put **ARM** on a switch.
+3. Go to **Controller → Calibrate** to map the sticks.
+4. Press **Set up step by step** (there, or in flight under *Pause → Controls*) and flip each switch when asked: ARM, flight mode, buzzer, turtle and return to home.
+5. If a switch does nothing, the radio isn't sending it. In *Model → Mixes*, add a line on CH5, CH6, CH7… with the switch (SA, SB, SC…) as its source.
 
 > **Safari doesn't work with radios.** It only recognizes console gamepads (Xbox, PlayStation) and has no WebHID, so the page cannot read a generic USB joystick. Use Chrome, Edge or Firefox.
 

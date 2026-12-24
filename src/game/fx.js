@@ -13,7 +13,7 @@ void main() {
   vCol = aCol; vRot = aRot;
 }`;
 const FS = `
-uniform sampler2D uTex; uniform float uAdd;
+uniform sampler2D uTex; uniform float uAdd; uniform float uHot;
 varying vec4 vCol; varying float vRot;
 void main() {
   vec2 p = gl_PointCoord - 0.5;
@@ -22,7 +22,7 @@ void main() {
   vec4 t = texture2D(uTex, p);
   float a = t.a * vCol.a;
   if (a < 0.004) discard;
-  gl_FragColor = vec4(vCol.rgb * mix(t.rgb, vec3(1.0), 0.35), a);
+  gl_FragColor = vec4(vCol.rgb * mix(t.rgb, vec3(1.0), 0.35) * uHot, a);
 }`;
 
 function puffTexture() {
@@ -63,7 +63,7 @@ class Particles {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { uTex: { value: tex }, uScale: { value: 600 }, uAdd: { value: additive ? 1 : 0 } },
+      uniforms: { uTex: { value: tex }, uScale: { value: 600 }, uAdd: { value: additive ? 1 : 0 }, uHot: { value: 1 } },
     });
     this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = additive ? 3 : 2;
     scene.add(this.pts);

@@ -11,6 +11,7 @@ export function slopeAt(h, x, z) {
 export function distanceField(polylines, R = 220, cs = 2) {
   const samples = [];
   for (const pts of polylines) samples.push(...pts);
+  if (!samples.length) return () => 999; // no circuits (military maps): nothing to search
   const n = Math.round((2 * R) / cs);
   const grid = new Float32Array(n * n);
   // bucket samples for speed

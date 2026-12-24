@@ -13,6 +13,7 @@ import { slopeAt, waterMesh, distanceField, closedCurve } from './mapUtil.js';
 import { addFreestyle, DEFAULT_FREESTYLE, makeStuntAdder } from './freestyle.js';
 import { DOWNTOWN } from './maps/downtown.js';
 import { RANGE_KILO, MOCK_TOWN, FOREST_LINE } from './maps/military/kamikaze.js';
+import { NIGHT_PINES, MISTWOOD, DUNE_SEA, SCORPION_GORGE, OASIS } from './maps/military/hunt.js';
 import { DROP_ZONE, CONVOY_PASS, COASTAL } from './maps/military/strike.js';
 import { ALPINE } from './maps/alpine.js';
 import { CANYON } from './maps/canyon.js';
@@ -446,6 +447,7 @@ export const MAPS = [
   },
   BEACH, RUINS, TRACK, DOWNTOWN, ALPINE, CANYON,
   RANGE_KILO, MOCK_TOWN, FOREST_LINE, DROP_ZONE, CONVOY_PASS, COASTAL,
+  NIGHT_PINES, MISTWOOD, DUNE_SEA, SCORPION_GORGE, OASIS,
 ];
 
 // ---------- builder ----------

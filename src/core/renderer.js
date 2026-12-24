@@ -1,4 +1,5 @@
-// WebGL renderer with a small post pipeline: camera motion blur + lens/vignette + tone mapping.
+// WebGL renderer with a small post pipeline: camera motion blur + lens/vignette + tone mapping,
+// and the night vision / thermal camera looks.
 import * as THREE from 'three';
 
 const FS_VERT = /* glsl */`
@@ -79,6 +80,7 @@ uniform float uAberr;
 uniform float uGrain;
 uniform float uSig;
 uniform vec2 uRes;
+uniform float uVision; uniform float uGain; uniform float uPal;
 varying vec2 vUv;
 float rnd(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float vnoise(float x){ float i = floor(x), f = fract(x); return mix(rnd(vec2(i, 3.1)), rnd(vec2(i + 1.0, 3.1)), f * f * (3.0 - 2.0 * f)); }
@@ -112,8 +114,30 @@ void main(){
   col *= vec3(1.02, 1.0, 0.97);
   col *= 1.0 - uVignette * smoothstep(0.08, 0.5, r2);
   gl_FragColor = vec4(col, 1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  if (uVision > 1.5) {
+    // thermal: the scene is a dim backdrop, warm bodies emit far above any lit surface (HEAT in renderer.js)
+    float raw = dot(texture2D(tDiffuse, vUv).rgb, vec3(0.3333));
+    float v = 0.08 + 0.42 * (1.0 - exp(-raw * uGain * 1.8));
+    v = mix(v, 1.0, smoothstep(4.0, 22.0, raw));
+    v += (rnd(floor(uv0 * uRes / 2.0) + tq) - 0.5) * 0.045;
+    v *= 1.0 - 0.35 * smoothstep(0.12, 0.5, r2);
+    v = clamp(v, 0.0, 1.0);
+    vec3 pal = vec3(v);
+    if (uPal > 1.5) pal = clamp(vec3(v * 2.1 - 0.15, v * v * 1.35 - 0.2, v < 0.5 ? 0.62 * sin(v * 6.2832) + 0.08 : (v - 0.72) * 3.4), 0.0, 1.0);
+    else if (uPal > 0.5) pal = vec3(1.0 - v * 0.95);
+    gl_FragColor = vec4(pal, 1.0);
+  } else if (uVision > 0.5) {
+    // image intensifier: strong gain, green phosphor, noise and a round tube edge
+    float lum = max(l, 0.0) * uGain;
+    float v = 1.0 - exp(-lum * 1.25);
+    v += (rnd(floor(uv0 * uRes / 1.5) + tq * 1.7) - 0.5) * 0.16 * (1.1 - v);
+    v *= 1.0 - 0.8 * smoothstep(0.16, 0.42, r2);
+    v = clamp(v, 0.0, 1.0);
+    gl_FragColor = vec4(vec3(0.16, 0.95, 0.32) * v + vec3(0.6, 0.05, 0.45) * v * v * v, 1.0);
+  } else {
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
   gl_FragColor.rgb += (rnd(vUv * 731.0 + uTime) - 0.5) * uGrain;
   if (S > 0.001) {
     vec3 o = gl_FragColor.rgb;
@@ -136,6 +160,11 @@ void main(){
     gl_FragColor.rgb = o;
   }
 }`;
+
+// emission given to a body at full heat while the thermal camera is on
+export const HEAT = 30;
+export const VISIONS = ['off', 'night', 'thermal'];
+const PALS = ['white', 'black', 'iron'];
 
 export const QUALITY = {
   low: { pr: 0.75, shadow: 1024, msaa: 0, grass: 0.25, trees: 0.5, shadows: true },
@@ -169,6 +198,7 @@ export class Renderer {
       uniforms: {
         tDiffuse: { value: null }, tBloom: { value: null }, uBloom: { value: 0.06 }, uSat: { value: 1.12 }, uTime: { value: 0 },
         uVignette: { value: 0.45 }, uAberr: { value: 0.0011 }, uGrain: { value: 0.018 }, uSig: { value: 0 }, uRes: { value: new THREE.Vector2(1280, 720) },
+        uVision: { value: 0 }, uGain: { value: 1 }, uPal: { value: 0 },
       },
       vertexShader: FS_VERT, fragmentShader: FINAL_FRAG, depthTest: false, depthWrite: false,
     });
@@ -288,6 +318,9 @@ export class Renderer {
     this.finalMat.uniforms.tDiffuse.value = src;
     this.finalMat.uniforms.uTime.value = this.time % 100;
     this.finalMat.uniforms.uSig.value = this.videoSig || 0;
+    this.finalMat.uniforms.uVision.value = Math.max(0, VISIONS.indexOf(this.vision));
+    this.finalMat.uniforms.uGain.value = this.visionGain || 1;
+    this.finalMat.uniforms.uPal.value = Math.max(0, PALS.indexOf(this.thermalPalette));
     this.finalMat.uniforms.uRes.value.set(r.domElement.width, r.domElement.height);
     this.quad.material = this.finalMat;
     r.setRenderTarget(null);

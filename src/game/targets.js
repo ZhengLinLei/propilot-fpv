@@ -183,7 +183,7 @@ export class Target {
     this.name = spec.name || TARGET_NAME[spec.type];
     this.hp = this.maxHp = spec.hp ?? TARGET_HP[spec.type] ?? 1;
     this.alive = true; this.protected = !!spec.protected; this.jam = spec.jam || 0;
-    const M = mats(spec.palette || palette || 'woodland');
+    const M = (this.M = mats(spec.palette || palette || 'woodland'));
     this.group = new THREE.Group();
     this.body = new THREE.Group(); this.group.add(this.body);
     const dims = BUILD[spec.type](this.body, M);
@@ -268,6 +268,14 @@ export class Target {
         if (f.o.position.y < gy) { f.o.position.y = gy; f.rest = true; }
       }
     }
+  }
+
+  // vehicles show up lukewarm in the thermal camera, running gear and wrecks hot
+  setThermal(k) {
+    CHAR.emissive.setScalar(k * 0.5);
+    if (!this.M || !this.alive) return;
+    for (const n of ['camo', 'canvas', 'crate', 'tank']) this.M[n].emissive.setScalar(k * 0.2);
+    for (const n of ['dark', 'steel', 'tyre']) this.M[n].emissive.setScalar(k * 0.4);
   }
 
   // returns true when this hit destroyed the target

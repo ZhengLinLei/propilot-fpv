@@ -45,6 +45,7 @@ export const SETTINGS = [
   { k: 'quality', g: 'graphics', label: 'Quality', type: 'choice', list: [{ id: 'low', name: 'Low' }, { id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' }, { id: 'ultra', name: 'Ultra' }], def: 'high', live: true, note: 'Resolution changes now; shadows, grass and trees on the next map load.' },
   { k: 'brightness', g: 'graphics', label: 'Brightness', type: 'slider', min: 0.5, max: 1.8, step: 0.05, unit: '×', def: 1, live: true },
   { k: 'bloom', g: 'graphics', label: 'Bloom (glow)', type: 'toggle', def: true, live: true },
+  { k: 'thermalPalette', g: 'graphics', label: 'Thermal camera colours', type: 'choice', list: [{ id: 'white', name: 'White hot' }, { id: 'black', name: 'Black hot' }, { id: 'iron', name: 'Ironbow' }], def: 'white', live: true, note: 'Press I in flight to switch day, night vision and thermal.' },
   { k: 'videoLoss', g: 'graphics', label: 'Analog video breakup', type: 'choice', list: LEVELS, def: 'medium', live: true },
   { k: 'volume', g: 'graphics', label: 'Volume', type: 'slider', min: 0, max: 1, step: 0.01, def: 0.6, live: true },
 

@@ -33,7 +33,8 @@ export class Tricks {
       <div class="tr-gaps" data-t="gaps"></div>
       <div class="tr-feed" data-t="feed"></div>`;
     this.k = {}; el.querySelectorAll('[data-t]').forEach((n) => (this.k[n.dataset.t] = n));
-    this.f.hud.el.appendChild(el);
+    this.f.hud.k.top.insertBefore(el, this.f.hud.k.slot);
+    this.f.hud.el.appendChild(this.k.feed); // event list on the left, away from the horizon
     this.refreshGaps();
   }
   refreshGaps() { this.k.gaps.textContent = this.names.length ? `GAPS FOUND ${this.names.filter((n) => this.found.has(n)).length}/${this.names.length} · BEST ${this.rec.best.toLocaleString('en-US')}` : `BEST ${this.rec.best.toLocaleString('en-US')}`; }

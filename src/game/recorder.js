@@ -22,7 +22,7 @@ export class Recorder {
     this.ghostMat = new THREE.MeshBasicMaterial({ color: 0x5fe8ff, transparent: true, opacity: flight.app.settings.ghostOpacity ?? 0.32, depthWrite: false });
     this.deltaEl = document.createElement('div');
     this.deltaEl.className = 'hud-delta';
-    flight.hud.el.appendChild(this.deltaEl);
+    flight.hud.k.top.appendChild(this.deltaEl);
     this.deltaT = 0;
   }
 

@@ -8,7 +8,7 @@ ProPilot FPV is a browser FPV drone simulator built with **Three.js + Vite** (pl
 
 Maps come in two kinds:
 - **Freestyle & racing**: every map is freestyle. It has 1–3 circuits, and a circuit starts when you fly through its start ring or land on its start pad.
-- **Military training ranges**: kamikaze and strike training missions against decommissioned targets.
+- **Military training ranges**: kamikaze and strike training missions against decommissioned targets. The hunt maps (`hunt: true`) add soldiers of a fictional enemy force.
 
 The player picks only a map to fly. The drone is swapped during flight, from the pause menu or with the **V** key.
 
@@ -54,6 +54,7 @@ public/tex/          CC0 Poly Haven textures (see public/tex/LICENSE.txt)
 - **Persistence is `localStorage` only.** All keys use the `propilot.` prefix and carry a version: `settings.v1`, `drones.v1`, `records.v2`, `input.v1`, `tricks.v1`, `missions.v1`, `profile.v1` and `ghosts.v1`. If you change a stored shape, bump the version or migrate the old data (see `Input.mappingFor`).
 - **Input actions:**
   - Add new actions to `ACTIONS` in `src/core/input.js`. Give them a default button, using `-1` when there is none, in both `defaultMapping` branches.
+  - Radio switches are in `m.switches` (`axis` or `btn`, plus `invert`) and every action gets one. Actions in `STATES` follow the switch position and send `id:on` / `id:off`; the others fire once. `bindPanel` in `screens.js` assigns them by movement.
   - Add any keyboard key to `keyEvent`.
   - Handle the action in `Flight.handleEvent`.
   - Update the controls list in `Hud` (shown with the **H** key).
@@ -61,7 +62,15 @@ public/tex/          CC0 Poly Haven textures (see public/tex/LICENSE.txt)
 - **Visuals must be original.** They can be inspired by commercial FPV sims, but must not copy their art, names or levels. Only use textures and assets with a clear license (CC0 preferred), and credit them in `public/tex/LICENSE.txt`.
 - **Physics runs at a fixed 500 Hz** (`STEP` in `flight.js`). Keep per-step work cheap. Rendering and HUD work happen once per frame.
 - **Performance:** avoid allocating inside per-frame code. Reuse module-level `THREE.Vector3` / `Quaternion` scratch objects, as the existing code does.
-- **Military content:** keep it framed as game training ranges against decommissioned targets. Do not add real-world tactical, weapon or electronic-warfare detail beyond what a game needs.
+- **Military content:** keep it framed as game training ranges against decommissioned targets, or hunts for soldiers of a fictional enemy force. No real armies, flags or insignia, and no gore. Do not add real-world tactical, weapon or electronic-warfare detail beyond what a game needs.
+
+## Soldiers and camera vision
+
+- Soldiers (`src/game/soldiers.js`) are mission targets with `type: 'soldier'`. `pts` is one point (hiding) or a path (patrol, `loop` optional). `gait` is `walk`, `run`, `sneak` or `crawl`; `idle` is `stand`, `crouch` or `prone`. `climb: { h, yaw }` goes up and down a trunk or ladder at `pts[0]`, and `y` fixes the floor height on a roof. Steep ground on a path is climbed. Put tree climbers on `broad` trees: pine branches hide them.
+- Mission `markers`: `'near'`, `false`, or `'spot'` (a marker appears once the camera has had a clear view of the target).
+- `flight.vision` is `off`, `night` or `thermal` (the shader is in `FINAL_FRAG` in `src/core/renderer.js`). A map sets its starting mode with `vision`, and its sensor gain with `env.visionGain`. `env.night: true` gives a night sky and moonlight.
+- Anything that should glow in thermal needs `setThermal(k)`, or a very bright material such as a fire.
+- A cover can show a mission: `cover.mission` (index), `cover.advance` (seconds to run it first) and `cover.vision`.
 
 ## Deploying (GitHub Pages)
 

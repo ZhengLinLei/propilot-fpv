@@ -23,7 +23,30 @@ function cloudTexture() {
   return cloudTex;
 }
 
-function makeClouds(coverage = 1) {
+// Night sky: dark gradient, stars and a moon in the direction of the light.
+function nightSky(dir, horizon) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { uMoon: { value: dir.clone() }, uHor: { value: new THREE.Color(horizon) } },
+    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 vD; uniform vec3 uMoon; uniform vec3 uHor;
+      float h(vec3 p){ return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
+      void main(){
+        vec3 d = normalize(vD);
+        vec3 c = mix(uHor, vec3(0.004, 0.007, 0.016), smoothstep(-0.02, 0.55, d.y));
+        vec3 g = d * 170.0, id = floor(g);
+        float s = h(id);
+        c += step(0.9965, s) * smoothstep(0.45, 0.1, length(fract(g) - 0.5)) * (0.25 + 0.75 * h(id + 7.0)) * smoothstep(0.0, 0.25, d.y);
+        float m = dot(d, uMoon);
+        c += vec3(1.6, 1.65, 1.5) * smoothstep(0.99975, 0.99985, m) + vec3(0.05, 0.06, 0.09) * pow(max(m, 0.0), 220.0);
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  }));
+  m.scale.setScalar(2800); m.frustumCulled = false; m.renderOrder = -2;
+  return m;
+}
+
+function makeClouds(coverage = 1, dim = 1) {
   const size = 5600, seg = 40;
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
   geo.rotateX(Math.PI / 2);
@@ -35,7 +58,7 @@ function makeClouds(coverage = 1) {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
   const tex = cloudTexture().clone(); tex.needsUpdate = true; tex.repeat.set(4, 4);
-  const mat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, color: new THREE.Color(1.15, 1.15, 1.18) });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, color: new THREE.Color(1.15, 1.15, 1.18).multiplyScalar(dim) });
   const m = new THREE.Mesh(geo, mat);
   m.position.y = 520; m.renderOrder = -1; m.frustumCulled = false;
   m.update = (cam, t) => {
@@ -46,24 +69,26 @@ function makeClouds(coverage = 1) {
 }
 
 export function setupEnvironment(scene, renderer, opts) {
-  const { clouds = 1, elevation = 35, azimuth = 140, turbidity = 6, rayleigh = 1.6, fog = 0xb9c8d6, fogDensity = 0.0022, sunIntensity = 3.2, envIntensity = 0.75, shadowSize = 2048 } = opts;
+  const { clouds = 1, elevation = 35, azimuth = 140, turbidity = 6, rayleigh = 1.6, fog = 0xb9c8d6, fogDensity = 0.0022, sunIntensity = 3.2, envIntensity = 0.75, shadowSize = 2048, night = false } = opts;
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - elevation), THREE.MathUtils.degToRad(azimuth));
 
-  const sky = new Sky();
-  sky.scale.setScalar(5000);
+  const sky = night ? nightSky(sunDir, fog) : new Sky();
+  if (!night) sky.scale.setScalar(5000);
   const u = sky.material.uniforms;
-  u.turbidity.value = turbidity; u.rayleigh.value = rayleigh;
-  u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.82;
-  u.sunPosition.value.copy(sunDir);
+  if (!night) {
+    u.turbidity.value = turbidity; u.rayleigh.value = rayleigh;
+    u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.82;
+    u.sunPosition.value.copy(sunDir);
+  }
   scene.add(sky);
 
   // IBL from the sky
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  const sky2 = new Sky(); sky2.scale.setScalar(5000);
+  const sky2 = night ? nightSky(sunDir, fog) : new Sky(); sky2.scale.setScalar(night ? 90 : 5000);
   Object.keys(u).forEach((k) => { if (sky2.material.uniforms[k]) sky2.material.uniforms[k].value = u[k].value?.clone ? u[k].value.clone() : u[k].value; });
   envScene.add(sky2);
-  const hemiGround = new THREE.Mesh(new THREE.SphereGeometry(100, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3a4030, side: THREE.BackSide }));
+  const hemiGround = new THREE.Mesh(new THREE.SphereGeometry(100, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshBasicMaterial({ color: night ? 0x06080a : 0x3a4030, side: THREE.BackSide }));
   envScene.add(hemiGround);
   const envRT = pmrem.fromScene(envScene, 0.02);
   scene.environment = envRT.texture;
@@ -72,9 +97,9 @@ export function setupEnvironment(scene, renderer, opts) {
 
   scene.fog = new THREE.FogExp2(fog, fogDensity);
 
-  const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x4a4632, 0.5);
+  const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x4a4632, night ? 0.035 : 0.5);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff0dc, sunIntensity);
+  const sun = new THREE.DirectionalLight(night ? 0xa9c0ff : 0xfff0dc, sunIntensity);
   sun.castShadow = true;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   const S = 55;
@@ -90,7 +115,7 @@ export function setupEnvironment(scene, renderer, opts) {
     sun.target.position.set(x, p.y, z);
     sun.position.set(x + sunDir.x * 200, p.y + sunDir.y * 200, z + sunDir.z * 200);
   }
-  const cloud = clouds > 0 ? makeClouds(clouds) : null;
+  const cloud = clouds > 0 ? makeClouds(clouds, night ? 0.02 : 1) : null;
   if (cloud) scene.add(cloud);
   function update(cam, t) { cloud?.update(cam, t); }
   return { sky, sun, hemi, sunDir, follow, update, dispose: () => envRT.dispose() };

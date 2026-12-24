@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { buildMap } from './world/maps.js';
 import { buildDroneModel } from './drone/model.js';
 import { QuadSim, MODES } from './drone/physics.js';
+import { ReturnHome } from './drone/autopilot.js';
 import { getAdv, physicsFromAdv, getBattery } from './drone/catalog.js';
 import { Wind, Battery, WIND_NOW } from './core/weather.js';
 import { windFx } from './world/vegetation.js';
@@ -13,6 +14,7 @@ import { Missions } from './game/missions.js';
 import { Hud } from './ui/hud.js';
 import { Recorder, Replay } from './game/recorder.js';
 import { Minimap } from './ui/minimap.js';
+import { VISIONS, HEAT } from './core/renderer.js';
 
 const STEP = 1 / 500;
 const VIEWS = ['fpv', 'chase', 'los'];
@@ -31,6 +33,7 @@ export class Flight {
     this.circuit = null; // { c, race }
     this.landT = 0;
     this.losPos = new THREE.Vector3();
+    this.vision = 'off'; // 'off' | 'night' | 'thermal'
   }
 
   get droneCfg() { return this.app.drones[this.droneIndex]; }
@@ -63,8 +66,20 @@ export class Flight {
     this.recorder = new Recorder(this);
     this.minimap = new Minimap(this);
     app.profile.sessionStart(this.map.def.id, this.droneCfg.name, app.drones.length);
+    this.setVision(this.map.def.vision || 'off');
     this.respawn(this.map.spawn);
   }
+
+  // camera sensor: normal colour, light amplification or thermal
+  setVision(v) {
+    this.vision = v;
+    const fog = this.map.scene.fog;
+    this.fogBase ??= fog.density;
+    fog.density = this.fogBase * (v === 'thermal' ? 0.35 : 1); // heat carries through mist
+    this.missions?.setThermal(this.heat);
+    this.app.renderer.resetHistory();
+  }
+  get heat() { return this.vision === 'thermal' ? HEAT : 0; }
 
   applyDrone() {
     const adv = getAdv(this.droneCfg);
@@ -156,6 +171,7 @@ export class Flight {
     this.chasePos.copy(p).add(new THREE.Vector3(Math.sin(sp.yaw) * 2, 0.8, Math.cos(sp.yaw) * 2));
     this.losPos.set(p.x + 2, p.y + 1.6, p.z + 2);
     this.state = 'flying';
+    this.rth = null;
     this.battery?.reset();
     this.crashT = null;
     this.airborne = false;
@@ -267,6 +283,37 @@ export class Flight {
   }
 
   // ---------- input / loop ----------
+  // ---------- return to home ----------
+  startRth() {
+    const s = this.sim;
+    if (this.rth) return;
+    if (!s.armed || s.crashed || s.turtle) { this.app.audio.error(); this.hud.flash('warn', 'RETURN TO HOME needs an armed drone'); return; }
+    this.rth = new ReturnHome(s, this.map.cw, (this.circuit ? this.circuit.c.spawn : this.map.spawn).pos, this.droneCfg.rates);
+    this.app.audio.beep(1250, 0.12, 'square', 0.06);
+    this.hud.flash('mode', 'RETURN TO HOME');
+  }
+
+  stopRth(msg) {
+    if (!this.rth) return;
+    this.app.input.kb.throttle = this.rth.inp.throttle; // keyboard pilots take over at the same throttle
+    this.rth = null;
+    if (msg) this.hud.flash('mode', msg);
+  }
+
+  flyRth(user, dt) {
+    const s = this.sim;
+    if (!s.armed || s.crashed) { this.rth = null; return user; }
+    if (this.rth.overridden(user)) { this.stopRth('YOU HAVE CONTROL'); return user; }
+    const inp = this.rth.update(dt);
+    if (this.rth.done) {
+      this.rth = null; this.app.input.kb.throttle = 0;
+      this.disarm();
+      this.needCycle = this.app.input.armBySwitch && this.app.input.sw.arm;
+      this.hud.flash('mode', 'LANDED AT HOME');
+    }
+    return inp;
+  }
+
   setMode(m) { this.mode = m; this.app.settings.lastMode = m; this.app.saveSettings(); this.hud.flash('mode', m); }
 
   handleEvent(e) {
@@ -284,12 +331,21 @@ export class Flight {
     if (this.paused) return;
     if (e === 'reset') this.reset();
     else if (e === 'mode') this.setMode(MODES[(MODES.indexOf(this.mode) + 1) % MODES.length]);
-    else if (e.startsWith('mode:')) this.setMode(MODES[+e.slice(5)]);
+    else if (e.startsWith('mode:')) { const m = MODES[+e.slice(5)]; if (m !== this.mode) this.setMode(m); }
     else if (e === 'camera') { this.view = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length]; this.app.renderer.resetHistory(); }
     else if (e === 'drone') this.setDrone((this.droneIndex + 1) % this.app.drones.length);
-    else if (e === 'drop') this.missions?.release('bomb');
+    else if (e === 'vision') {
+      this.setVision(VISIONS[(VISIONS.indexOf(this.vision) + 1) % VISIONS.length]);
+      this.app.audio.beep(this.vision === 'off' ? 700 : 1250, 0.05, 'square', 0.05);
+      this.hud.flash('mode', { off: 'DAY CAMERA', night: 'NIGHT VISION', thermal: 'THERMAL CAMERA' }[this.vision]);
+    } else if (e === 'drop') this.missions?.release('bomb');
     else if (e === 'fire') this.missions?.release('missile');
     else if (e === 'arm') { if (this.sim.armed) this.disarm(); else this.tryArm(false); }
+    else if (e === 'arm:hold') this.needCycle = !this.sim.armed; // the switch was already ON when the flight started
+    else if (e === 'rth') { if (this.rth) this.stopRth('YOU HAVE CONTROL'); else this.startRth(); }
+    else if (e === 'rth:on') this.startRth();
+    else if (e === 'rth:off') this.stopRth('YOU HAVE CONTROL');
+    else if (e === 'unbound') this.hud.flash('warn', 'SWITCH NOT ASSIGNED', 'Pause (Esc) › Controls to choose what it does');
     else if (e === 'arm:on') this.tryArm(true);
     else if (e === 'arm:off') { this.needCycle = false; this.disarm(); }
     else if (e === 'turtle' || e === 'turtle:on' || e === 'turtle:off') {
@@ -339,8 +395,10 @@ export class Flight {
       this.render(0);
       return;
     }
-    const inp = app.input.poll(dt);
+    const user = app.input.poll(dt);
     this.t += dt;
+    const inp = this.rth ? this.flyRth(user, dt) : user;
+    const mode = this.rth ? 'ANGLE' : this.mode;
 
 
     // weather + battery
@@ -368,7 +426,7 @@ export class Flight {
     this.acc += Math.min(dt, 0.05);
     const rates = this.droneCfg.rates;
     if (this.frozen) this.acc = 0;
-    while (this.acc >= STEP) { this.sim.step(STEP, inp, this.mode, rates); this.acc -= STEP; this.simT = (this.simT || 0) + STEP; }
+    while (this.acc >= STEP) { this.sim.step(STEP, inp, mode, rates); this.acc -= STEP; this.simT = (this.simT || 0) + STEP; }
     if (this.sim.agl > 1) this.airborne = true;
     if (this.circuit) this.updateRace(); else if (!this.missions) this.checkTriggers(dt);
     this.tricks.update(dt, this.prevPos);
@@ -453,6 +511,10 @@ export class Flight {
     const mb = this.view === 'los' ? 0 : this.view === 'chase' ? set.motionBlur * 0.35 : set.motionBlur;
     this.app.renderer.bloom = set.bloom === false ? 0 : 1;
     this.app.renderer.r.toneMappingExposure = (this.map.def.env.exposure ?? 0.8) * (set.brightness ?? 1);
+    const R = this.app.renderer;
+    R.vision = this.vision; R.thermalPalette = set.thermalPalette;
+    // sensor gain: night scenes are ~20x darker
+    R.visionGain = (this.map.def.env.visionGain ?? (this.map.def.env.night ? 20 : 1.1)) * (set.brightness ?? 1);
     this.app.renderer.render(this.map.scene, this.camera, { post: true, motionBlur: mb, dt: dt || 1 / 60 });
     if (this.wantShot) { this.wantShot = false; this.screenshot(); }
   }
@@ -473,6 +535,7 @@ export class Flight {
   dispose() {
     this.app.renderer.r.toneMappingExposure = 1;
     this.app.renderer.videoSig = 0;
+    this.app.renderer.vision = 'off';
     this.app.audio.staticNoise(0);
     this.replay?.dispose();
     this.recorder?.dispose();

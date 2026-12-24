@@ -5,7 +5,7 @@ import {
 } from '../drone/catalog.js';
 import { MAPS } from '../world/maps.js';
 import { MODES, actualRate } from '../drone/physics.js';
-import { Input, CHANNELS, ACTIONS, SWITCHES } from '../core/input.js';
+import { CHANNELS, ACTIONS } from '../core/input.js';
 import { fmtTime } from './hud.js';
 import { missionRecords } from '../game/missions.js';
 import { ACHIEVEMENTS } from '../game/profile.js';
@@ -83,11 +83,11 @@ export class UI {
     const list = MAPS.map((m, i) => [m, i]).filter(([m]) => (tab === 'mil') === !!m.military);
     const el = this.set(`
       <header><button class="back">‹ Back</button><h1>Choose a map</h1>
-        <div class="seg maptabs"><button data-tab="free" class="${tab === 'free' ? 'on' : ''}">Freestyle & Racing</button><button data-tab="mil" class="${tab === 'mil' ? 'on' : ''}">Military Training</button></div></header>
+        <div class="seg maptabs"><button data-tab="free" class="${tab === 'free' ? 'on' : ''}">Freestyle & Racing</button><button data-tab="mil" class="${tab === 'mil' ? 'on' : ''}">Military</button></div></header>
       <section><div class="cards maps">
         ${list.map(([m, i]) => `
           <div class="card map ${i === s.lastMap ? 'sel' : ''}" data-map="${i}" style="--c:${m.color}">
-            <div class="mapart" style="background-image:url(${import.meta.env.BASE_URL}covers/${m.id}.jpg)">${m.military ? `<em class="miltag ${m.military}">${m.military === 'kamikaze' ? 'ONE-WAY STRIKE' : 'DROP & MISSILES'}</em>` : ''}</div>
+            <div class="mapart" style="background-image:url(${import.meta.env.BASE_URL}covers/${m.id}.jpg)">${m.military ? `<em class="miltag ${m.military}">${m.hunt ? `HUNT · ${m.vision === 'night' ? 'NIGHT VISION' : 'THERMAL'}` : m.military === 'kamikaze' ? 'ONE-WAY STRIKE' : 'DROP & MISSILES'}</em>` : ''}</div>
             <div class="cbody"><h3>${m.name}</h3><p>${m.desc}</p>
             <div class="mapcircs">${m.military
               ? m.missions.map((c) => `<div><i style="background:${m.color}"></i>${c.name}${stars(mrec[m.id]?.[c.id]?.stars)}</div>`).join('')
@@ -95,7 +95,7 @@ export class UI {
           </div>`).join('')}
       </div></section>
       <p class="selhint">${tab === 'mil'
-        ? 'Drone training ranges with decommissioned vehicles as targets. One-way strike: the warhead arms 25 m from the pad and detonates on impact (Fire detonates manually). Drop & missiles: G / LT drops a bomb, T / RT fires a missile; land on the pad to reload.'
+        ? 'Drone ranges with decommissioned vehicles, and hunts for hidden soldiers of a fictional enemy force (press I to switch day, night vision and thermal). One-way strike: the warhead arms 25 m from the pad and detonates on impact (Fire detonates manually). Drop & missiles: G / LT drops a bomb, T / RT fires a missile; land on the pad to reload.'
         : 'Every map is freestyle. Fly through a glowing start ring or land on a start pad to begin a circuit. Change drone any time from the pause menu (or press V).'}</p>
     `, 'select');
     $(el, '.back').onclick = () => this.menu();
@@ -301,23 +301,20 @@ export class UI {
         </div>
         <div class="panel">
           <h3>Manual mapping</h3><div data-k="map"></div>
-          <h3>Buttons</h3><div data-k="btns"></div>
-          <h3>Mode switch (3-position axis)</h3><div data-k="modeax"></div>
-          <h3>Switches (AUX channels)</h3><div data-k="sws"></div>
         </div>
+        <div class="panel"><h3>Switches and buttons</h3><div data-k="binds"></div></div>
         <div class="panel help">
           <h3>Tips</h3>
           <p><b>Radio (RadioMaster, TBS, Jumper…):</b> connect it over USB in <i>Joystick (HID)</i> mode, move a stick and press <b>Calibrate</b>.</p>
           <p><b>Gamepad (Xbox/PlayStation):</b> mode 2 — left stick throttle/yaw, right stick pitch/roll. Centered throttle = 50%.</p>
-          <p><b>Arming:</b> like Betaflight — throttle must be down and the quad level. On a radio, put ARM on a switch (AUX); on a gamepad it is RB. LB = beeper (find your quad), Back = turtle mode (flip it over after a crash).</p>
-          <p><b>Keyboard:</b> E arm/disarm · B beeper · F turtle · W/S throttle · A/D yaw · arrows pitch/roll · Space quick climb · X cut throttle · R reset · M mode · C camera · Esc pause. ANGLE mode recommended.</p>
+          <p><b>Arming:</b> like Betaflight — throttle must be down and the quad level. On a radio, put ARM on a switch (AUX); on a gamepad it is RB. LB = beeper (find your quad), Back = turtle mode (flip it over after a crash), D-pad down = return to home.</p>
+          <p><b>Keyboard:</b> E arm/disarm · B beeper · F turtle · J return to home · W/S throttle · A/D yaw · arrows pitch/roll · Space quick climb · X cut throttle · R reset · M mode · C camera · Esc pause. ANGLE mode recommended.</p>
           <p>Changes are saved automatically per device.</p>
         </div>
       </div>`, 'controller');
     $(el, '.back').onclick = () => this.menu();
     const k = (n) => $(el, `[data-k=${n}]`);
     let lastId = null;
-    let assigning = null;
     const build = (pad) => {
       const m = inp.mappingFor(pad);
       const pads = inp.pads();
@@ -332,31 +329,20 @@ export class UI {
       k('map').querySelectorAll('[data-ch]').forEach((s) => (s.onchange = () => { m.axes[s.dataset.ch].axis = +s.value; inp.save(); }));
       k('map').querySelectorAll('[data-inv]').forEach((s) => (s.onchange = () => { m.axes[s.dataset.inv].invert = s.checked; inp.save(); }));
       bindSliders(k('map'), (key, v) => { m.deadband = v; inp.save(); });
-      k('btns').innerHTML = ACTIONS.map((a) => `<div class="maprow"><span>${a.name}</span><b data-bv="${a.id}">${m.buttons[a.id] >= 0 ? 'Button ' + m.buttons[a.id] : '—'}</b><button class="ghost sm" data-as="${a.id}">Assign</button></div>`).join('');
-      k('btns').querySelectorAll('[data-as]').forEach((b) => (b.onclick = () => { assigning = b.dataset.as; b.textContent = 'Press…'; }));
-      k('modeax').innerHTML = `<select>${['<option value="-1">None (use button)</option>', ...pad.axes.map((_, i) => `<option value="${i}" ${m.modeAxis === i ? 'selected' : ''}>Axis ${i}</option>`)].join('')}</select>
-        <div class="muted">Positions: ACRO / HORIZON / ANGLE</div>`;
-      k('modeax').querySelector('select').onchange = (e) => { m.modeAxis = +e.target.value; inp.save(); };
-      if (!m.switches) m.switches = { arm: { axis: -1, invert: false }, beeper: { axis: -1, invert: false }, turtle: { axis: -1, invert: false } };
-      k('sws').innerHTML = SWITCHES.map((w) => `<div class="maprow"><span>${w.name}</span>
-          <select data-sw="${w.id}">${['<option value="-1">None (use button)</option>', ...pad.axes.map((_, i) => `<option value="${i}" ${m.switches[w.id].axis === i ? 'selected' : ''}>Axis ${i}</option>`)].join('')}</select>
-          <label><input type="checkbox" data-swi="${w.id}" ${m.switches[w.id].invert ? 'checked' : ''}> Invert</label><em data-swv="${w.id}"></em></div>`).join('') +
-        '<div class="muted">Flip the switch and watch which raw axis moves; ON = above the middle.</div>';
-      k('sws').querySelectorAll('[data-sw]').forEach((s) => (s.onchange = () => { m.switches[s.dataset.sw].axis = +s.value; inp.save(); }));
-      k('sws').querySelectorAll('[data-swi]').forEach((s) => (s.onchange = () => { m.switches[s.dataset.swi].invert = s.checked; inp.save(); }));
       k('raw').innerHTML = pad.axes.map((_, i) => `<div class="bar"><span>E${i}</span><i><b data-ax="${i}"></b></i></div>`).join('') +
         `<div class="btnlamps">${pad.buttons.map((_, i) => `<span data-bt="${i}">${i}</span>`).join('')}</div>`;
       k('chans').innerHTML = CHANNELS.map((c) => `<div class="bar ch"><span>${chName(c)}</span><i><b data-cv="${c}"></b></i><em data-cn="${c}"></em></div>`).join('');
     };
+    this.bindPanel(k('binds'));
     k('cal').onclick = () => { const p = inp.activePad(); if (p) this.calibrate(p); else alert('Connect a gamepad or radio and press any button.'); };
-    k('rst').onclick = () => { const p = inp.activePad(); if (p) { inp.resetMapping(p); lastId = null; } };
+    k('rst').onclick = () => { const p = inp.activePad(); if (p) { inp.resetMapping(p); this.controller(); } };
     this.tickFn = (dt) => {
       const pad = inp.activePad();
       if (!pad) {
         if (lastId !== 'none') {
           lastId = 'none';
           k('dev').innerHTML = `${IS_SAFARI ? `<div class="safari-note">${SAFARI_NOTE}</div>` : ''}<div class="muted">No controller detected yet — move a stick or press a button with this window in front.</div><div class="padhelp inline">${padHelp(false)}</div>`;
-          ['map', 'btns', 'modeax', 'sws', 'raw'].forEach((n) => (k(n).innerHTML = ''));
+          ['map', 'raw'].forEach((n) => (k(n).innerHTML = ''));
           k('chans').innerHTML = CHANNELS.map((c) => `<div class="bar ch"><span>${chName(c)}</span><i><b data-cv="${c}"></b></i><em data-cn="${c}"></em></div>`).join('');
         }
       } else if (pad.id !== lastId) { lastId = pad.id; build(pad); }
@@ -370,17 +356,83 @@ export class UI {
         else { b.style.left = (v < 0 ? 50 + v * 50 : 50) + '%'; b.style.width = Math.abs(v) * 50 + '%'; n.textContent = v.toFixed(2); }
       });
       if (pad) {
-        const mm = inp.mappingFor(pad);
-        SWITCHES.forEach((w) => { const e = el.querySelector(`[data-swv="${w.id}"]`); if (!e) return; const c = mm.switches?.[w.id]; if (!c || c.axis < 0) { e.textContent = ''; return; } const v = pad.axes[c.axis] ?? 0; const on = c.invert ? v < -0.3 : v > 0.3; e.textContent = on ? 'ON' : 'off'; e.className = on ? 'ok' : ''; });
         pad.axes.forEach((v, i) => { const b = el.querySelector(`[data-ax="${i}"]`); if (b) { b.style.left = (v < 0 ? 50 + v * 50 : 50) + '%'; b.style.width = Math.abs(v) * 50 + '%'; } });
         pad.buttons.forEach((b, i) => {
           const s = el.querySelector(`[data-bt="${i}"]`); if (s) s.classList.toggle('on', b.pressed);
-          if (assigning && b.pressed) {
-            const m = inp.mappingFor(pad); m.buttons[assigning] = i; inp.save(); assigning = null; lastId = null;
-          }
         });
       }
     };
+  }
+
+  // Assign switches and buttons by moving them. Used by the Controller screen and by the pause menu.
+  bindPanel(host) {
+    const inp = this.app.input;
+    const MAIN = ['arm', 'mode', 'beeper', 'turtle', 'rth'];
+    const names = { ...Object.fromEntries(ACTIONS.map((a) => [a.id, a.name])), mode: 'Flight mode' };
+    const ids = [...MAIN, ...ACTIONS.map((a) => a.id).filter((id) => !MAIN.includes(id))];
+    const ASK = { arm: 'Flip your <b>ARM</b> switch to ON and leave it there.', mode: 'Flip the <b>flight mode</b> switch (3 positions work best).', beeper: 'Flip or hold the <b>BUZZER</b> switch.', turtle: 'Flip the <b>TURTLE</b> switch to ON and leave it there.', rth: 'Flip the <b>RETURN TO HOME</b> switch to ON and leave it there.' };
+    let learn = null, queue = [], shown = null, note = '', last = performance.now();
+    const start = (id) => { learn = { id, t: 0, fn: inp.learner(id) }; note = ''; draw(); };
+    const nextStep = () => { const id = queue.shift(); if (id) start(id); else { learn = null; draw(); } };
+    const draw = () => {
+      const pad = inp.activePad();
+      shown = pad?.id ?? null;
+      if (!pad) { learn = null; queue = []; host.innerHTML = `<p class="muted">${IS_SAFARI ? SAFARI_NOTE : 'No controller detected. Move a stick or press a button on it with this window in front.'}</p>`; return; }
+      const m = inp.mappingFor(pad), radio = m.kind === 'radio';
+      const row = (id) => {
+        const s = inp.sourceOf(pad, m, id);
+        return `<div class="bindrow ${learn?.id === id ? 'learn' : ''}" data-row="${id}"><span>${names[id]}</span><em data-live="${id}">${s ? s.text : 'Not assigned'}</em>
+          <button class="ghost sm" data-learn="${id}">${learn?.id === id ? 'Cancel' : s ? 'Change' : 'Assign'}</button>
+          ${s?.sw ? `<button class="ghost sm" data-inv="${id}" title="Swap ON and OFF">⇅</button>` : '<i></i>'}${s ? `<button class="ghost sm" data-del="${id}" title="Remove">✕</button>` : '<i></i>'}</div>
+          ${id === 'mode' && m.modeAxis >= 0 ? `<div class="modepos">${['Down', 'Middle', 'Up'].map((n, i) => `<label data-pos="${i}">${n}<select data-mo="${i}">${MODES.map((x, k) => `<option value="${k}" ${m.modeOrder[i] === k ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`).join('')}</div>` : ''}`;
+      };
+      host.innerHTML = `
+        ${learn ? `<div class="learnbox"><p>${ASK[learn.id] || `Move the switch or press the button for <b>${names[learn.id]}</b>.`}</p>
+          <p class="muted" data-k="wait" hidden>Nothing is moving. ${radio ? 'The radio only sends switches that have a channel: on the radio open <b>Model › Mixes</b> and add a line on CH5, CH6, CH7… with the switch (SA, SB, SC…) as its source.' : 'Press a button or a trigger on the gamepad.'}</p>
+          <div class="btnrow">${queue.length || learn.wiz ? '<button class="ghost sm" data-k="skip">Skip this one</button>' : ''}<button class="ghost sm" data-k="stop">${learn.wiz ? 'Stop' : 'Cancel'}</button></div></div>`
+          : `<div class="btnrow"><button data-k="wiz">Set up step by step</button></div>`}
+        ${note ? `<p class="bindnote">${note}</p>` : ''}
+        ${MAIN.map(row).join('')}<div class="lbl">More actions</div>${ids.slice(MAIN.length).map(row).join('')}
+        <p class="muted">Saved for ${esc(pad.id.slice(0, 48))}. The text turns green while a switch is ON.</p>`;
+      const on = (sel, fn) => host.querySelectorAll(sel).forEach((b) => (b.onclick = () => fn(b)));
+      on('[data-k=wiz]', () => { queue = MAIN.slice(); wizard(); });
+      on('[data-k=skip]', () => wizard());
+      on('[data-k=stop]', () => { queue = []; learn = null; draw(); });
+      on('[data-learn]', (b) => { queue = []; if (learn?.id === b.dataset.learn) { learn = null; draw(); } else start(b.dataset.learn); });
+      on('[data-inv]', (b) => { const c = m.switches[b.dataset.inv]; c.invert = !c.invert; inp.save(); inp.resync(); });
+      on('[data-del]', (b) => { inp.clearBind(m, b.dataset.del); inp.save(); inp.resync(); note = ''; draw(); });
+      host.querySelectorAll('[data-mo]').forEach((x) => (x.onchange = () => { m.modeOrder[+x.dataset.mo] = +x.value; inp.save(); inp.resync(); }));
+    };
+    const wizard = () => { nextStep(); if (learn) { learn.wiz = true; draw(); } };
+    const tick = (now) => {
+      if (!host.isConnected) return;
+      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      const pad = inp.activePad();
+      if ((pad?.id ?? null) !== shown) draw();
+      if (pad) {
+        const m = inp.mappingFor(pad);
+        if (learn) {
+          learn.t += dt;
+          const src = learn.fn(dt);
+          if (src) {
+            const { id, wiz } = learn, old = inp.assign(m, id, src);
+            note = `${names[id]} is now on ${inp.sourceOf(pad, m, id).text}.${old ? ` ${names[old]} was there and is now unassigned.` : ''}`;
+            const keep = note;
+            learn = null;
+            if (wiz) { wizard(); note = keep; }
+            draw();
+          } else if (learn.t > 5) host.querySelector('[data-k=wait]')?.removeAttribute('hidden');
+        }
+        for (const id of ids) {
+          const e = host.querySelector(`[data-live="${id}"]`), s = inp.sourceOf(pad, m, id);
+          if (e) e.className = s?.on || s?.slot !== undefined ? 'on' : '';
+          if (s?.slot !== undefined) host.querySelectorAll('[data-pos]').forEach((l) => l.classList.toggle('on', +l.dataset.pos === s.slot));
+        }
+      }
+      requestAnimationFrame(tick);
+    };
+    draw();
+    requestAnimationFrame(tick);
   }
 
   calibrate(pad) {
@@ -440,6 +492,8 @@ export class UI {
       if (si >= steps.length) {
         m.calibrated = true;
         m.kind = m.kind || 'radio';
+        for (const id of Object.keys(m.switches)) if (inp.isStick(m, m.switches[id].axis)) inp.clearBind(m, id); // a stick is not a switch
+        if (inp.isStick(m, m.modeAxis)) m.modeAxis = -1;
         inp.save();
         close();
         this.controller();
@@ -525,7 +579,7 @@ export class UI {
     this.pauseTab = tab;
     const ov = (this.overlay = document.createElement('div'));
     ov.className = 'modal pause side';
-    const tabs = [{ id: 'flight', name: 'Flight' }, ...GROUPS];
+    const tabs = [{ id: 'flight', name: 'Flight' }, { id: 'controls', name: 'Controls' }, ...GROUPS];
     const defs = SETTINGS.filter((d) => d.live && d.g === tab);
     const body = tab === 'flight' ? `
       <div class="lbl">Drone</div>
@@ -537,6 +591,7 @@ export class UI {
         ${f.missions ? `${f.missions.active ? '<button data-a="mrestart">Restart mission</button>' : ''}<button class="ghost" data-a="board">Mission board</button>` : f.circuit ? `<button data-a="reset">Restart ${esc(f.circuit.c.name)}</button><button class="ghost" data-a="leave">Leave circuit (freestyle)</button>` : '<button data-a="reset">Back to spawn</button>'}
         <button class="ghost" data-a="replay">Watch replay (last ${app.settings.replayLen || 20} s)</button>
         <button class="ghost" data-a="exit">Exit to menu</button></div>`
+      : tab === 'controls' ? '<div data-k="binds"></div><div class="vbtns"><button data-a="resume">Resume</button></div>'
       : `${tab === 'camera' ? `<div class="lbl">Preview with camera</div><div class="seg" data-k="view">${[['fpv', 'FPV'], ['chase', '3rd person'], ['los', 'Pilot']].map(([v, n]) => `<button data-v="${v}" class="${v === f.view ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
         ${settingRows(defs, app.settings)}
         <p class="muted live">Changes apply right away — look at the screen behind this panel.</p>
@@ -552,6 +607,7 @@ export class UI {
     }));
     if (ov.querySelector('.seg[data-k=mode]')) segs(ov, 'mode', (v) => f.setMode(v));
     if (ov.querySelector('.seg[data-k=view]')) segs(ov, 'view', (v) => { f.view = v; app.renderer.resetHistory(); });
+    if (tab === 'controls') this.bindPanel(ov.querySelector('[data-k=binds]'));
     bindSettingRows(ov, defs, (k, v) => app.setSetting(k, v));
     ov.querySelector('[data-a=resume]').onclick = () => f.togglePause();
     ov.querySelector('[data-a=defaults]')?.addEventListener('click', () => { for (const d of defs) app.setSetting(d.k, d.def); this.pause(true, tab); });
@@ -570,7 +626,7 @@ export class UI {
     const ov = (this.overlay = document.createElement('div'));
     ov.className = 'modal';
     const stars = (n) => `<span class="stars">${[1, 2, 3].map((k) => `<i class="${k <= (n || 0) ? 'on' : ''}">★</i>`).join('')}</span>`;
-    ov.innerHTML = `<div class="mbox board"><small class="kicker">${def.military === 'kamikaze' ? 'ONE-WAY STRIKE TRAINING' : 'DROP & MISSILE TRAINING'}</small><h2>${esc(def.name)}</h2>
+    ov.innerHTML = `<div class="mbox board"><small class="kicker">${def.military === 'kamikaze' ? def.hunt ? 'HUNT · PRESS I FOR NIGHT VISION AND THERMAL' : 'ONE-WAY STRIKE TRAINING' : 'DROP & MISSILE TRAINING'}</small><h2>${esc(def.name)}</h2>
       <div class="mlist">${M.defs.map((d, i) => `<button class="mrow" data-m="${i}"><div><b>${i + 1}. ${esc(d.name)}</b>${stars(rec[d.id]?.stars)}<p>${esc(d.brief)}</p>
         <small>${d.kind === 'kamikaze' ? `${d.drones ?? 3} drones` : [d.payload?.bombs ? `${d.payload.bombs} bombs/sortie` : '', d.payload?.missiles ? `${d.payload.missiles} missiles/sortie` : ''].filter(Boolean).join(' · ')}${d.time ? ` · ${Math.round(d.time / 60)} min` : ''} · par ${fmtTime(d.par || 120).replace(/\.\d+$/, '')}${rec[d.id]?.score ? ` · best ${rec[d.id].score.toLocaleString('en-US')} pts` : ''}</small></div></button>`).join('')}</div>
       <div class="vbtns row"><button class="ghost" data-a="free">Free flight (practice ordnance)</button><button class="ghost" data-a="exit">Exit to menu</button></div></div>`;
@@ -639,7 +695,7 @@ function padHelp(closable = true) {
       <li><b>Browser:</b> Chrome, Edge and Firefox work with radios. Safari only sees console gamepads (Xbox, PlayStation), not radios.</li>
       <li><b>Bluetooth gamepads:</b> pair them in the system settings first, then press a button.</li>
     </ol>
-    <p class="muted">When it shows up, open <b>Controller</b> and run <b>Calibrate</b> to set axes and the ARM switch.</p>`;
+    <p class="muted">When it shows up, open <b>Controller</b> and run <b>Calibrate</b> for the sticks, then <b>Set up step by step</b> for the switches.</p>`;
 }
 
 // ---------- small widgets ----------
@@ -730,4 +786,4 @@ function renderStats(el, cfg) {
   ].join('');
 }
 
-void PRESETS; void Input;
+void PRESETS;

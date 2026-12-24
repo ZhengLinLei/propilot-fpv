@@ -74,7 +74,7 @@ app.startFlight = async () => {
     app.flight = f;
     app.ui.flightHud();
     if (f.missions) { f.paused = true; app.ui.missionBoard(); }
-    app.input.takeEvents();
+    app.input.resync(); app.input.takeEvents();
     app.mode = 'flight';
   } catch (e) {
     console.error(e);
@@ -93,6 +93,10 @@ app.captureCovers = async (which = MAPS.map((_, i) => i)) => {
     f.camOverride = MAPS[i].cover;
     f.view = 'chase';
     f.hud.el.style.display = 'none';
+    // covers with soldiers in them: run a mission and use the map's own camera sensor
+    const cv = MAPS[i].cover;
+    if (cv.mission !== undefined) { app.ui.overlay?.remove(); app.ui.overlay = null; f.missions.start(cv.mission); f.paused = false; for (let k = 0; k < (cv.advance || 0) * 30; k++) f.missions.update(1 / 30); }
+    f.setVision(cv.vision || 'off');
     await new Promise((r) => setTimeout(r, MAPS[i].id === 'ruins' ? 9000 : 2500));
     const tr = f.map.traffic;
     if (tr) {
